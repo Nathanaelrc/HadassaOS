@@ -1,0 +1,11 @@
+source-disk/
+custom-disk/
+custom-root/
+extracted/
+partition-*.img
+cubic.conf
+.cubiclck
+.#*.lck
+*.iso
+*.checksum
+*.sha256

@@ -1,0 +1,43 @@
+# HadassaOS
+
+HadassaOS is an Ubuntu 26.04 GNOME distribution with:
+
+- a bottom Windows-style taskbar;
+- GNOME 50 compatible;
+- Brave as the default browser;
+- GNOME Software with APT and Flatpak;
+- Flathub enabled;
+- Papirus icons;
+- NVIDIA drivers optional;
+- Snap optional and not preinstalled;
+- five custom wallpapers and a HadassaOS logo.
+
+## Build
+
+The custom project is built with [Cubic](https://launchpad.net/~cubic-wizard/+archive/ubuntu/experimental).
+
+Inside the Cubic terminal:
+
+```bash
+apt-get update
+apt-get install -y curl
+curl -fLo /tmp/hadassaos.sh \
+  https://raw.githubusercontent.com/Nathanaelrc/HadassaOS/main/scripts/hadassaos.sh
+bash /tmp/hadassaos.sh
+```
+
+## Base
+
+- Ubuntu 26.04.1 LTS Server AMD64.
+- GNOME Desktop Minimal.
+- Graphical GDM login.
+- NVIDIA proprietary driver remains optional.
+
+## Custom assets
+
+Branding and wallpapers are stored in `assets/`.
+
+## Releases
+
+Generated ISO files are published under GitHub Releases instead of being committed
+to the repository, because ISO images are large binary artifacts.
