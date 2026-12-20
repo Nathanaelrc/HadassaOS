@@ -3,6 +3,15 @@ set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
 
+# Cubic is a chroot, not a running init system. Prevent package post-installs
+# from starting or reloading daemons and from asking for service passwords.
+mkdir -p /usr/sbin
+cat >/usr/sbin/policy-rc.d <<'EOF'
+#!/bin/sh
+exit 101
+EOF
+chmod 0755 /usr/sbin/policy-rc.d
+
 # Remove the local CD-ROM source left by the Cubic build.
 for source in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
     [ -f "$source" ] || continue
@@ -43,7 +52,6 @@ apt-get install -y papirus-icon-theme
 
 # Keep Snap available as an optional choice, but do not preinstall snapd.
 apt-get purge -y snapd gnome-software-plugin-snap || true
-systemctl disable --now snapd.service snapd.socket snapd.seeded.service 2>/dev/null || true
 rm -rf /snap /var/snap /var/lib/snapd
 
 # Remove GNOME's desktop icons and dock extensions so only the custom taskbar remains.
@@ -58,9 +66,9 @@ flatpak remote-add --if-not-exists flathub \
     https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-modify --enable flathub
 
-systemctl enable --now cups cups-browsed avahi-daemon
-systemctl disable --now cups-browsed 2>/dev/null || true
-systemctl enable --now cups-browsed 2>/dev/null || true
+# Enable printing services for the installed system, but do not start them
+# while Cubic is building inside the chroot.
+systemctl enable cups.service cups-browsed.service avahi-daemon.service 2>/dev/null || true
 
 UUID='zorin-style-panel@tuusuario.local'
 EXTENSION_DIR="/etc/skel/.local/share/gnome-shell/extensions/$UUID"
@@ -265,6 +273,7 @@ truncate -s 0 /etc/machine-id 2>/dev/null || true
 truncate -s 0 /var/log/lastlog 2>/dev/null || true
 truncate -s 0 /root/.bash_history 2>/dev/null || true
 rm -f /tmp/hadassaos.sh /root/hadassaos.sh
+rm -f /usr/sbin/policy-rc.d
 sync
 
 echo 'HadassaOS desktop and Panel Windows Like are ready.'

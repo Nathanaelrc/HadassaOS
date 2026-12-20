@@ -9,3 +9,4 @@ cubic.conf
 *.iso
 *.checksum
 *.sha256
+*.md5
