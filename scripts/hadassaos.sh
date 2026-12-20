@@ -61,6 +61,7 @@ aptq install \
     gnome-backgrounds pipewire pipewire-pulse wireplumber \
     ubuntu-drivers-common \
     plymouth plymouth-theme-spinner \
+    plymouth-themes \
     fonts-clear-sans \
     language-pack-es language-pack-es-base \
     language-pack-gnome-es language-pack-gnome-es-base \
@@ -378,7 +379,7 @@ GRUB_TIMEOUT_STYLE=menu
 GRUB_TIMEOUT=5
 EOF
 
-plymouth-set-default-theme hadassaos
+/usr/sbin/plymouth-set-default-theme hadassaos
 update-initramfs -u
 update-grub
 
