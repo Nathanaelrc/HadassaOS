@@ -15,10 +15,16 @@ chmod 0755 /usr/sbin/policy-rc.d
 # Remove the local CD-ROM source left by the Cubic build.
 for source in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
     [ -f "$source" ] || continue
-    if grep -qE '(^|[[:space:]])(deb )?file:/cdrom|cdrom:' "$source"; then
-        mv "$source" "$source.cubic-cdrom-disabled"
-    fi
+    grep -qiE 'file:/cdrom|cdrom:|/cdrom' "$source" ||
+        continue
+    rm -f "$source"
 done
+
+find /etc/apt -type f -iname '*cdrom*' -delete 2>/dev/null || true
+sed -i '/^[[:space:]]*deb[[:space:]]\+.*file:\/\/\/cdrom/d' \
+    /etc/apt/sources.list 2>/dev/null || true
+sed -i '/^[[:space:]]*deb[[:space:]]\+.*file:\/cdrom/d' \
+    /etc/apt/sources.list 2>/dev/null || true
 
 apt-get update
 apt-get install -y \
