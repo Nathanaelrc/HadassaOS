@@ -2,6 +2,23 @@
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
+export DEBCONF_NONINTERACTIVE_SEEN=true
+export NEEDRESTART_MODE=a
+export NEEDRESTART_SUSPEND=1
+export NEEDRESTART_VERBOSITY=0
+export RUNLEVEL=1
+APT_LOG=/tmp/hadassaos-apt.log
+: >"$APT_LOG"
+
+aptq() {
+    apt-get -qq -y -o Dpkg::Use-Pty=0 "$@" 2>&1 | tee -a "$APT_LOG" >/dev/null
+    local status="${PIPESTATUS[0]}"
+    if [ "$status" -ne 0 ]; then
+        echo "HadassaOS package operation failed:" >&2
+        tail -n 50 "$APT_LOG" >&2
+        exit "$status"
+    fi
+}
 
 # Cubic is a chroot, not a running init system. Prevent package post-installs
 # from starting or reloading daemons and from asking for service passwords.
@@ -11,6 +28,14 @@ cat >/usr/sbin/policy-rc.d <<'EOF'
 exit 101
 EOF
 chmod 0755 /usr/sbin/policy-rc.d
+
+mkdir -p /etc/needrestart/conf.d
+cat >/etc/needrestart/conf.d/hadassaos-cubic.conf <<'EOF'
+$nrconf{restart} = 'a';
+$nrconf{verbosity} = 0;
+$nrconf{kernelhints} = -1;
+$nrconf{kernel} = 1;
+EOF
 
 # Remove the local CD-ROM source left by the Cubic build.
 for source in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
@@ -26,8 +51,8 @@ sed -i '/^[[:space:]]*deb[[:space:]]\+.*file:\/\/\/cdrom/d' \
 sed -i '/^[[:space:]]*deb[[:space:]]\+.*file:\/cdrom/d' \
     /etc/apt/sources.list 2>/dev/null || true
 
-apt-get update
-apt-get install -y \
+aptq update
+aptq install \
     software-properties-common \
     gnome-shell gnome-session gnome-control-center gdm3 \
     nautilus gnome-terminal gnome-tweaks gnome-system-monitor \
@@ -58,16 +83,16 @@ curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg \
     https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
 curl -fsSLo /etc/apt/sources.list.d/brave-browser-release.sources \
     https://brave-browser-apt-release.s3.brave.com/brave-browser.sources
-apt-get update
-apt-get install -y brave-browser
+aptq update
+aptq install brave-browser
 
 # Install the current Papirus icon theme and set it as the system default.
-add-apt-repository -y ppa:papirus/papirus || true
-apt-get update
-apt-get install -y papirus-icon-theme
+add-apt-repository -y ppa:papirus/papirus >/dev/null 2>&1 || true
+aptq update
+aptq install papirus-icon-theme
 
 # Keep Snap available as an optional choice, but do not preinstall snapd.
-apt-get purge -y snapd gnome-software-plugin-snap || true
+aptq purge snapd gnome-software-plugin-snap || true
 rm -rf /snap /var/snap /var/lib/snapd
 
 # Complete the Spanish system locale and make Spanish the default for new users.
@@ -81,8 +106,8 @@ LC_ALL=es_ES.UTF-8
 EOF
 
 # Remove GNOME's desktop icons and dock extensions so only the custom taskbar remains.
-apt-get purge -y ubuntu-dock ding || true
-apt-get purge -y gnome-shell-extension-desktop-icons-ng gnome-shell-ubuntu-extensions || true
+aptq purge ubuntu-dock ding || true
+aptq purge gnome-shell-extension-desktop-icons-ng gnome-shell-ubuntu-extensions || true
 rm -rf \
     /usr/share/gnome-shell/extensions/ubuntu-dock@ubuntu.com \
     /usr/share/gnome-shell/extensions/ding@rastersoft.com \
@@ -329,9 +354,9 @@ systemctl set-default graphical.target
 # Finalize the live system without leaving build artifacts or the installer script.
 find /etc/apt/sources.list.d -maxdepth 1 -type f \
     -name '*cubic-cdrom-disabled' -delete 2>/dev/null || true
-apt-get -y autoremove --purge
-apt-get clean
-apt-get autoclean
+aptq -y autoremove --purge
+aptq clean
+aptq autoclean
 rm -rf /var/cache/apt/archives/partial
 find /var/cache/apt/archives -maxdepth 1 -type f \
     -name '*.deb' -delete 2>/dev/null || true
@@ -343,6 +368,8 @@ truncate -s 0 /var/log/lastlog 2>/dev/null || true
 truncate -s 0 /root/.bash_history 2>/dev/null || true
 rm -f /tmp/hadassaos.sh /root/hadassaos.sh
 rm -f /usr/sbin/policy-rc.d
+rm -f /etc/needrestart/conf.d/hadassaos-cubic.conf
+unset NEEDRESTART_MODE NEEDRESTART_SUSPEND NEEDRESTART_VERBOSITY RUNLEVEL
 sync
 
 echo 'HadassaOS desktop and Panel Windows Like are ready.'
