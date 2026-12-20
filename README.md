@@ -37,6 +37,13 @@ bash /tmp/hadassaos.sh
 
 Branding and wallpapers are stored in `assets/`.
 
+## Final cleanup
+
+The installer script removes its temporary copy, the Cubic CD-ROM source,
+APT cache residue and build logs. It does not create a customization script
+inside `/home` or `/etc/skel`; normal users only receive the final desktop
+configuration.
+
 ## Releases
 
 Generated ISO files are published under GitHub Releases instead of being committed

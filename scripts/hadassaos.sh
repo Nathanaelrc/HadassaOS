@@ -139,4 +139,22 @@ mkdir -p /etc/skel/.local/share/flatpak
 systemctl enable gdm3
 systemctl set-default graphical.target
 
+# Finalize the live system without leaving build artifacts or the installer script.
+find /etc/apt/sources.list.d -maxdepth 1 -type f \
+    -name '*cubic-cdrom-disabled' -delete 2>/dev/null || true
+apt-get -y autoremove --purge
+apt-get clean
+apt-get autoclean
+rm -rf /var/cache/apt/archives/partial
+find /var/cache/apt/archives -maxdepth 1 -type f \
+    -name '*.deb' -delete 2>/dev/null || true
+find /var/log -maxdepth 1 -type f \( -name '*.gz' -o -name '*.old' -o -name '*.[0-9]' \) \
+    -delete 2>/dev/null || true
+journalctl --rotate --vacuum-time=1s 2>/dev/null || true
+truncate -s 0 /etc/machine-id 2>/dev/null || true
+truncate -s 0 /var/log/lastlog 2>/dev/null || true
+truncate -s 0 /root/.bash_history 2>/dev/null || true
+rm -f /tmp/hadassaos.sh /root/hadassaos.sh
+sync
+
 echo 'HadassaOS desktop and Panel Windows Like are ready.'
