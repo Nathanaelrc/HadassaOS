@@ -71,10 +71,11 @@ aptq install \
     hunspell-es aspell-es hyphen-es mythes-es \
     curl git ca-certificates \
     flatpak gnome-software gnome-software-plugin-flatpak \
+    ubiquity ubiquity-casper ubiquity-frontend-gtk \
     cups cups-browsed cups-filters cups-client system-config-printer \
     printer-driver-all printer-driver-cups-pdf \
     hplip hplip-gui hpijs-ppds \
-    sane-airscan ipp-usb
+    sane-airscan ipp-usb \
 
 add-apt-repository -y universe
 
@@ -205,6 +206,16 @@ sed -i \
     -e 's/^BUG_REPORT_URL=.*/BUG_REPORT_URL="https:\/\/github.com\/Nathanaelrc\/HadassaOS\/issues"/' \
     /etc/os-release
 
+# Brand Ubiquity itself so the installer does not show Ubuntu text or logos.
+find /usr/share/ubiquity -type f \( -name '*.ui' -o -name '*.py' -o -name '*.glade' \) \
+    -exec sed -i \
+        -e 's/Ubuntu Server/HadassaOS/g' \
+        -e 's/Ubuntu/HadassaOS/g' \
+        -e 's/ubuntu/hadassaos/g' \
+        '{}' + 2>/dev/null || true
+sed -i 's/hostname = .ubuntu./hostname = "hadassaos"/' \
+    /usr/share/ubiquity/plugininstall.py 2>/dev/null || true
+
 glib-compile-schemas "$EXTENSION_DIR/schemas"
 
 mkdir -p /etc/dconf/profile /etc/dconf/db/local.d
@@ -239,6 +250,38 @@ font-name='Clear Sans 10'
 document-font-name='Clear Sans 10'
 monospace-font-name='Clear Sans 10'
 EOF
+
+mkdir -p /etc/ubiquity
+cat >/etc/ubiquity/hadassaos.conf <<'EOF'
+[ubiquity]
+base=HadassaOS
+distribution=HadassaOS
+locale=es_ES.UTF-8
+timezone=America/La_Paz
+EOF
+
+mkdir -p /etc/skel/Desktop
+install -Dm755 /usr/share/applications/ubiquity.desktop \
+    /etc/skel/Desktop/ubiquity.desktop 2>/dev/null || true
+
+mkdir -p /usr/share/pixmaps /usr/share/icons/hicolor/256x256/apps
+install -Dm644 "$HADASSA_DIR/assets/hadassaos-logo.png" \
+    /usr/share/pixmaps/hadassaos-logo.png
+install -Dm755 /usr/share/applications/ubiquity.desktop \
+    /etc/skel/Desktop/HadassaOS-Instalar.desktop 2>/dev/null || true
+sed -i \
+    -e 's/^Name=.*/Name=Instalar HadassaOS/' \
+    -e 's/^Comment=.*/Comment=Instalar HadassaOS en este equipo/' \
+    -e 's/^Icon=.*/Icon=hadassaos-logo/' \
+    /etc/skel/Desktop/HadassaOS-Instalar.desktop 2>/dev/null || true
+
+for ubiquity_logo in \
+    /usr/share/ubiquity/pixmaps/ubuntu_installed.png \
+    /usr/share/ubiquity/pixmaps/panel.png; do
+    if [ -f "$ubiquity_logo" ]; then
+        install -Dm644 "$HADASSA_DIR/assets/hadassaos-logo.png" "$ubiquity_logo"
+    fi
+done
 
 dconf update
 
