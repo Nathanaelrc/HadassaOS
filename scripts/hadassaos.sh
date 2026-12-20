@@ -187,8 +187,6 @@ Plymouth.SetBootProgressFunction(
     }
 );
 EOF
-rm -rf "$PANEL_DIR" "$HADASSA_DIR"
-
 # Distribution identity shown in GNOME, package tools and system settings.
 cat >/etc/lsb-release <<'EOF'
 DISTRIB_ID=HadassaOS
@@ -463,6 +461,7 @@ rm -f /tmp/hadassaos.sh /root/hadassaos.sh
 rm -f /usr/sbin/policy-rc.d
 rm -f /etc/needrestart/conf.d/hadassaos-cubic.conf
 unset NEEDRESTART_MODE NEEDRESTART_SUSPEND NEEDRESTART_VERBOSITY RUNLEVEL
+rm -rf "$PANEL_DIR" "$HADASSA_DIR"
 sync
 
 echo 'HadassaOS desktop and Panel Windows Like are ready.'
