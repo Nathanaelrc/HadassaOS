@@ -123,27 +123,39 @@ systemctl enable cups.service cups-browsed.service avahi-daemon.service 2>/dev/n
 
 UUID='zorin-style-panel@tuusuario.local'
 EXTENSION_DIR="/etc/skel/.local/share/gnome-shell/extensions/$UUID"
-WORK_DIR="$(mktemp -d)"
+PANEL_DIR="$(mktemp -d)"
+HADASSA_DIR="$(mktemp -d)"
 
-git clone --depth 1 https://github.com/Nathanaelrc/panel-windows-like.git "$WORK_DIR"
+git clone --depth 1 https://github.com/Nathanaelrc/panel-windows-like.git "$PANEL_DIR"
+git clone --depth 1 https://github.com/Nathanaelrc/HadassaOS.git "$HADASSA_DIR"
 rm -rf "$EXTENSION_DIR"
 mkdir -p "$EXTENSION_DIR"
-cp -a "$WORK_DIR"/. "$EXTENSION_DIR/"
+cp -a "$PANEL_DIR"/. "$EXTENSION_DIR/"
+
+for hadassa_asset in \
+    "$HADASSA_DIR/assets/hadassaos-logo.png" \
+    "$HADASSA_DIR/assets/wallpapers/hadassaos-montana.png" \
+    "$HADASSA_DIR/assets/boot/hadassaos-boot.png"; do
+    if [ ! -f "$hadassa_asset" ]; then
+        echo "HadassaOS asset missing: $hadassa_asset" >&2
+        exit 1
+    fi
+done
 
 mkdir -p \
     /usr/share/backgrounds/hadassaos \
     /usr/share/pixmaps \
     /usr/share/plymouth/themes/hadassaos \
     /etc/skel/Pictures/Wallpapers
-install -Dm644 "$WORK_DIR/assets/hadassaos-logo.png" \
+install -Dm644 "$HADASSA_DIR/assets/hadassaos-logo.png" \
     /usr/share/pixmaps/hadassaos-logo.png
-install -Dm644 "$WORK_DIR/assets/hadassaos-logo.png" \
+install -Dm644 "$HADASSA_DIR/assets/hadassaos-logo.png" \
     /usr/share/icons/hicolor/256x256/apps/hadassaos-logo.png
-install -Dm644 "$WORK_DIR/assets/wallpapers/"*.png \
+install -Dm644 "$HADASSA_DIR/assets/wallpapers/"*.png \
     /usr/share/backgrounds/hadassaos/
-cp -a "$WORK_DIR/assets/wallpapers/." \
+cp -a "$HADASSA_DIR/assets/wallpapers/." \
     /etc/skel/Pictures/Wallpapers/
-install -Dm644 "$WORK_DIR/assets/boot/hadassaos-boot.png" \
+install -Dm644 "$HADASSA_DIR/assets/boot/hadassaos-boot.png" \
     /usr/share/plymouth/themes/hadassaos/hadassaos-boot.png
 cat >/usr/share/plymouth/themes/hadassaos/hadassaos.plymouth <<'EOF'
 [Plymouth Theme]
@@ -173,7 +185,7 @@ Plymouth.SetBootProgressFunction(
     }
 );
 EOF
-rm -rf "$WORK_DIR"
+rm -rf "$PANEL_DIR" "$HADASSA_DIR"
 
 # Distribution identity shown in GNOME, package tools and system settings.
 cat >/etc/lsb-release <<'EOF'
