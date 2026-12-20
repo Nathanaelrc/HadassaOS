@@ -18,7 +18,11 @@ apt-get install -y \
     gdm3 \
     ubuntu-drivers-common \
     curl git ca-certificates \
-    flatpak gnome-software gnome-software-plugin-flatpak
+    flatpak gnome-software gnome-software-plugin-flatpak \
+    cups cups-browsed cups-filters cups-client system-config-printer \
+    printer-driver-all printer-driver-cups-pdf \
+    hplip hplip-gui hpijs-ppds \
+    sane-airscan ipp-usb
 
 add-apt-repository -y universe
 
@@ -53,6 +57,10 @@ flatpak remote-add --if-not-exists flathub \
     https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-modify --enable flathub
 
+systemctl enable --now cups cups-browsed avahi-daemon
+systemctl disable --now cups-browsed 2>/dev/null || true
+systemctl enable --now cups-browsed 2>/dev/null || true
+
 UUID='zorin-style-panel@tuusuario.local'
 EXTENSION_DIR="/etc/skel/.local/share/gnome-shell/extensions/$UUID"
 WORK_DIR="$(mktemp -d)"
@@ -68,6 +76,9 @@ mkdir -p \
     /etc/skel/Pictures/Wallpapers
 install -Dm644 "$WORK_DIR/assets/hadassaos-logo.png" \
     /usr/share/pixmaps/hadassaos-logo.png
+install -Dm644 "$WORK_DIR/assets/hadassaos-logo.png" \
+    /usr/share/icons/hicolor/256x256/apps/hadassaos-logo.png
+ln -sf hadassaos-logo.png /usr/share/pixmaps/hadassaos-logo.png
 install -Dm644 "$WORK_DIR/assets/wallpapers/"*.png \
     /usr/share/backgrounds/hadassaos/
 cp -a "$WORK_DIR/assets/wallpapers/." \
@@ -82,6 +93,12 @@ cat >/etc/dconf/profile/user <<'EOF'
 user-db:user
 system-db:local
 EOF
+
+mkdir -p /etc/skel
+cat >/etc/skel/.pam_environment <<'EOF'
+PRINTING_SUPPORTED=1
+EOF
+
 
 mkdir -p /etc/skel/.config
 cat >/etc/skel/.config/mimeapps.list <<'EOF'
@@ -138,6 +155,7 @@ EOF
 cat >/etc/dconf/db/local.d/10-panel-windows-like <<'EOF'
 [org/gnome/shell/extensions/zorin-style-panel]
 panel-position='bottom'
+app-menu-icon='hadassaos-logo'
 panel-height=48
 panel-floating=false
 panel-autohide=false
@@ -158,6 +176,10 @@ for dock_uuid in \
 done
 
 dconf update
+
+if getent group lpadmin >/dev/null; then
+    sed -i 's/^%lpadmin .*/%lpadmin ALL=(ALL:ALL) ALL/' /etc/sudoers 2>/dev/null || true
+fi
 
 mkdir -p /etc/skel/.local/share/flatpak
 
