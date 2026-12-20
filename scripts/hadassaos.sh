@@ -284,6 +284,7 @@ for ubiquity_logo in \
 done
 
 dconf update
+gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 
 mkdir -p /etc/skel
 cat >/etc/skel/.pam_environment <<'EOF'
@@ -378,6 +379,7 @@ cat >/etc/dconf/db/local.d/10-panel-windows-like <<'EOF'
 [org/gnome/shell/extensions/zorin-style-panel]
 panel-position='bottom'
 app-menu-icon='hadassaos-logo'
+launcher-icon-size=30
 panel-font-family='Clear Sans'
 panel-font-size=10
 menu-font-family='Clear Sans'
