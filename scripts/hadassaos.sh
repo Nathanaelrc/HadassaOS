@@ -379,7 +379,17 @@ GRUB_TIMEOUT_STYLE=menu
 GRUB_TIMEOUT=5
 EOF
 
-/usr/sbin/plymouth-set-default-theme hadassaos
+mkdir -p /etc/plymouth
+cat >/etc/plymouth/plymouthd.conf <<'EOF'
+[Daemon]
+Theme=hadassaos
+ShowDelay=0
+EOF
+mkdir -p /usr/share/plymouth
+cat >/usr/share/plymouth/plymouthd.defaults <<'EOF'
+[Daemon]
+Theme=hadassaos
+EOF
 update-initramfs -u
 update-grub
 
