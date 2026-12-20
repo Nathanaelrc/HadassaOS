@@ -41,6 +41,13 @@ apt-get purge -y snapd gnome-software-plugin-snap || true
 systemctl disable --now snapd.service snapd.socket snapd.seeded.service 2>/dev/null || true
 rm -rf /snap /var/snap /var/lib/snapd
 
+# Remove GNOME's desktop icons and dock extensions so only the custom taskbar remains.
+apt-get purge -y ubuntu-dock ding || true
+rm -rf \
+    /usr/share/gnome-shell/extensions/ubuntu-dock@ubuntu.com \
+    /usr/share/gnome-shell/extensions/ding@rastersoft.com \
+    /usr/share/gnome-shell/extensions/ding@vanilla-ding.com
+
 # Register Flathub for applications installed through GNOME Software.
 flatpak remote-add --if-not-exists flathub \
     https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -110,12 +117,22 @@ idle-delay=uint32 300
 tap-to-click=true
 
 [org/gnome/desktop/background]
-picture-uri='file:///usr/share/backgrounds/hadassaos/hadassaos-lago.png'
-picture-uri-dark='file:///usr/share/backgrounds/hadassaos/hadassaos-lago.png'
+picture-uri='file:///usr/share/backgrounds/hadassaos/hadassaos-montana.png'
+picture-uri-dark='file:///usr/share/backgrounds/hadassaos/hadassaos-montana.png'
 picture-options='zoom'
 
 [org/gnome/shell]
 enabled-extensions=['zorin-style-panel@tuusuario.local']
+favorite-apps=['brave-browser.desktop','org.gnome.Nautilus.desktop','org.gnome.Terminal.desktop','org.gnome.Settings.desktop']
+
+[org/gnome/shell/extensions/dash-to-dock]
+dock-position='BOTTOM'
+autohide=true
+dock-fixed=false
+extend-height=false
+show-apps-at-top=false
+intellihide=false
+disable-overview-on-startup=false
 EOF
 
 cat >/etc/dconf/db/local.d/10-panel-windows-like <<'EOF'
@@ -133,9 +150,22 @@ center-taskbar=false
 center-launcher=false
 EOF
 
+for dock_uuid in \
+    'ding@rastersoft.com' \
+    'ubuntu-dock@ubuntu.com' \
+    'dash-to-dock@micxgx.gmail.com'; do
+    gnome-extensions disable "$dock_uuid" 2>/dev/null || true
+done
+
 dconf update
 
 mkdir -p /etc/skel/.local/share/flatpak
+
+# Prevent desktop-wide GNOME dock/dock icons from being enabled by package defaults.
+mkdir -p /etc/skel/.config
+cat >/etc/skel/.config/hadassaos-no-dock <<'EOF'
+# GNOME DING and Ubuntu Dock are intentionally disabled in HadassaOS.
+EOF
 systemctl enable gdm3
 systemctl set-default graphical.target
 
