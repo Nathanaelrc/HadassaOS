@@ -105,9 +105,8 @@ LANGUAGE=es_ES:es
 LC_ALL=es_ES.UTF-8
 EOF
 
-# Remove GNOME's desktop icons and dock extensions so only the custom taskbar remains.
-aptq purge ubuntu-dock ding || true
-aptq purge gnome-shell-extension-desktop-icons-ng gnome-shell-ubuntu-extensions || true
+# GNOME normal has no Ubuntu Dock package. Do not purge nonexistent Ubuntu
+# packages; remove only any Desktop Icons or Dock actors that already exist.
 rm -rf \
     /usr/share/gnome-shell/extensions/ubuntu-dock@ubuntu.com \
     /usr/share/gnome-shell/extensions/ding@rastersoft.com \
@@ -134,6 +133,7 @@ cp -a "$WORK_DIR"/. "$EXTENSION_DIR/"
 mkdir -p \
     /usr/share/backgrounds/hadassaos \
     /usr/share/pixmaps \
+    /usr/share/plymouth/themes/hadassaos \
     /etc/skel/Pictures/Wallpapers
 install -Dm644 "$WORK_DIR/assets/hadassaos-logo.png" \
     /usr/share/pixmaps/hadassaos-logo.png
@@ -143,6 +143,36 @@ install -Dm644 "$WORK_DIR/assets/wallpapers/"*.png \
     /usr/share/backgrounds/hadassaos/
 cp -a "$WORK_DIR/assets/wallpapers/." \
     /etc/skel/Pictures/Wallpapers/
+install -Dm644 "$WORK_DIR/assets/boot/hadassaos-boot.png" \
+    /usr/share/plymouth/themes/hadassaos/hadassaos-boot.png
+cat >/usr/share/plymouth/themes/hadassaos/hadassaos.plymouth <<'EOF'
+[Plymouth Theme]
+Name=HadassaOS
+Description=Modern HadassaOS boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/hadassaos
+ScriptFile=/usr/share/plymouth/themes/hadassaos/hadassaos.script
+EOF
+cat >/usr/share/plymouth/themes/hadassaos/hadassaos.script <<'EOF'
+screen_width = Window.GetWidth();
+screen_height = Window.GetHeight();
+
+background = Image("hadassaos-boot.png");
+background = background.Scale(screen_width, screen_height);
+background_sprite = Sprite(background);
+background_sprite.SetX(0);
+background_sprite.SetY(0);
+background_sprite.SetZ(-100);
+
+Plymouth.SetBootProgressFunction(
+    function (duration, progress) {
+        /* The branded boot artwork remains static and clear while Plymouth
+           reports only its native boot state. */
+    }
+);
+EOF
 rm -rf "$WORK_DIR"
 
 # Distribution identity shown in GNOME, package tools and system settings.
@@ -336,13 +366,7 @@ GRUB_TIMEOUT_STYLE=menu
 GRUB_TIMEOUT=5
 EOF
 
-if [ -d /usr/share/plymouth/themes/bgrt ]; then
-    cp /usr/share/pixmaps/hadassaos-logo.png \
-        /usr/share/plymouth/themes/bgrt/hadassaos-logo.png
-    plymouth-set-default-theme bgrt
-elif [ -d /usr/share/plymouth/themes/spinner ]; then
-    plymouth-set-default-theme spinner
-fi
+plymouth-set-default-theme hadassaos
 update-initramfs -u
 update-grub
 
