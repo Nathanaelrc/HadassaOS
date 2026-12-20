@@ -23,10 +23,20 @@ done
 apt-get update
 apt-get install -y \
     software-properties-common \
-    ubuntu-desktop-minimal \
-    gdm3 \
+    gnome-shell gnome-session gnome-control-center gdm3 \
+    nautilus gnome-terminal gnome-tweaks gnome-system-monitor \
+    gnome-disk-utility gnome-calculator gnome-calendar gnome-weather \
+    gnome-clocks gnome-text-editor gnome-logs \
+    gnome-backgrounds pipewire pipewire-pulse wireplumber \
     ubuntu-drivers-common \
     plymouth plymouth-theme-spinner \
+    fonts-clear-sans \
+    language-pack-es language-pack-es-base \
+    language-pack-gnome-es language-pack-gnome-es-base \
+    libreoffice libreoffice-writer libreoffice-calc libreoffice-impress \
+    libreoffice-draw libreoffice-base libreoffice-math \
+    libreoffice-gnome libreoffice-l10n-es libreoffice-help-es \
+    hunspell-es aspell-es hyphen-es mythes-es \
     curl git ca-certificates \
     flatpak gnome-software gnome-software-plugin-flatpak \
     cups cups-browsed cups-filters cups-client system-config-printer \
@@ -54,8 +64,19 @@ apt-get install -y papirus-icon-theme
 apt-get purge -y snapd gnome-software-plugin-snap || true
 rm -rf /snap /var/snap /var/lib/snapd
 
+# Complete the Spanish system locale and make Spanish the default for new users.
+sed -i 's/^# *es_ES.UTF-8 UTF-8/es_ES.UTF-8 UTF-8/' /etc/locale.gen
+locale-gen es_ES.UTF-8
+update-locale LANG=es_ES.UTF-8 LANGUAGE=es_ES:es LC_ALL=es_ES.UTF-8
+cat >/etc/default/locale <<'EOF'
+LANG=es_ES.UTF-8
+LANGUAGE=es_ES:es
+LC_ALL=es_ES.UTF-8
+EOF
+
 # Remove GNOME's desktop icons and dock extensions so only the custom taskbar remains.
 apt-get purge -y ubuntu-dock ding || true
+apt-get purge -y gnome-shell-extension-desktop-icons-ng gnome-shell-ubuntu-extensions || true
 rm -rf \
     /usr/share/gnome-shell/extensions/ubuntu-dock@ubuntu.com \
     /usr/share/gnome-shell/extensions/ding@rastersoft.com \
@@ -87,7 +108,6 @@ install -Dm644 "$WORK_DIR/assets/hadassaos-logo.png" \
     /usr/share/pixmaps/hadassaos-logo.png
 install -Dm644 "$WORK_DIR/assets/hadassaos-logo.png" \
     /usr/share/icons/hicolor/256x256/apps/hadassaos-logo.png
-ln -sf hadassaos-logo.png /usr/share/pixmaps/hadassaos-logo.png
 install -Dm644 "$WORK_DIR/assets/wallpapers/"*.png \
     /usr/share/backgrounds/hadassaos/
 cp -a "$WORK_DIR/assets/wallpapers/." \
@@ -120,6 +140,11 @@ user-db:user
 system-db:local
 EOF
 
+cat >/etc/dconf/profile/gdm <<'EOF'
+user-db:user
+system-db:gdm
+EOF
+
 mkdir -p /etc/dconf/db/gdm.d
 cat >/etc/dconf/db/gdm.d/00-hadassaos <<'EOF'
 [org/gnome/login-screen]
@@ -136,6 +161,9 @@ picture-options='zoom'
 
 [org/gnome/desktop/interface]
 icon-theme='Papirus'
+font-name='Clear Sans 10'
+document-font-name='Clear Sans 10'
+monospace-font-name='Clear Sans 10'
 EOF
 
 dconf update
@@ -144,6 +172,30 @@ mkdir -p /etc/skel
 cat >/etc/skel/.pam_environment <<'EOF'
 PRINTING_SUPPORTED=1
 EOF
+
+mkdir -p /etc/skel/.config/fontconfig/conf.d
+cat >/etc/skel/.config/fontconfig/conf.d/99-hadassaos-fonts.conf <<'EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <alias>
+    <family>sans-serif</family>
+    <prefer><family>Clear Sans</family></prefer>
+  </alias>
+  <alias>
+    <family>serif</family>
+    <prefer><family>Clear Sans</family></prefer>
+  </alias>
+</fontconfig>
+EOF
+
+mkdir -p /etc/skel/.config/gtk-3.0 /etc/skel/.config/gtk-4.0
+for gtk_dir in /etc/skel/.config/gtk-3.0 /etc/skel/.config/gtk-4.0; do
+    cat >"$gtk_dir/settings.ini" <<'EOF'
+[Settings]
+gtk-font-name=Clear Sans 10
+EOF
+done
 
 
 mkdir -p /etc/skel/.config
@@ -172,12 +224,19 @@ cat >/etc/dconf/db/local.d/00-hadassaos-desktop <<'EOF'
 color-scheme='default'
 show-battery-percentage=true
 icon-theme='Papirus'
+font-name='Clear Sans 10'
+document-font-name='Clear Sans 10'
+monospace-font-name='Clear Sans 10'
+text-scaling-factor=1.0
 
 [org/gnome/desktop/session]
 idle-delay=uint32 300
 
 [org/gnome/desktop/peripherals/touchpad]
 tap-to-click=true
+
+[org/gnome/desktop/input-sources]
+sources=[('xkb','es')]
 
 [org/gnome/desktop/background]
 picture-uri='file:///usr/share/backgrounds/hadassaos/hadassaos-montana.png'
@@ -202,6 +261,10 @@ cat >/etc/dconf/db/local.d/10-panel-windows-like <<'EOF'
 [org/gnome/shell/extensions/zorin-style-panel]
 panel-position='bottom'
 app-menu-icon='hadassaos-logo'
+panel-font-family='Clear Sans'
+panel-font-size=10
+menu-font-family='Clear Sans'
+menu-font-size=10
 panel-height=48
 panel-floating=false
 panel-autohide=false
