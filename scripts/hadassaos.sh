@@ -17,6 +17,7 @@ apt-get install -y \
     ubuntu-desktop-minimal \
     gdm3 \
     ubuntu-drivers-common \
+    plymouth plymouth-theme-spinner \
     curl git ca-certificates \
     flatpak gnome-software gnome-software-plugin-flatpak \
     cups cups-browsed cups-filters cups-client system-config-printer \
@@ -85,6 +86,23 @@ cp -a "$WORK_DIR/assets/wallpapers/." \
     /etc/skel/Pictures/Wallpapers/
 rm -rf "$WORK_DIR"
 
+# Distribution identity shown in GNOME, package tools and system settings.
+cat >/etc/lsb-release <<'EOF'
+DISTRIB_ID=HadassaOS
+DISTRIB_RELEASE=26.04
+DISTRIB_CODENAME=hadassa
+DISTRIB_DESCRIPTION="HadassaOS 26.04 LTS"
+EOF
+
+sed -i \
+    -e 's/^NAME=.*/NAME="HadassaOS"/' \
+    -e 's/^PRETTY_NAME=.*/PRETTY_NAME="HadassaOS 26.04 LTS"/' \
+    -e 's/^HOME_URL=.*/HOME_URL="https:\/\/github.com\/Nathanaelrc\/HadassaOS"/' \
+    -e 's/^DOCUMENTATION_URL=.*/DOCUMENTATION_URL="https:\/\/github.com\/Nathanaelrc\/HadassaOS"/' \
+    -e 's/^SUPPORT_URL=.*/SUPPORT_URL="https:\/\/github.com\/Nathanaelrc\/HadassaOS"/' \
+    -e 's/^BUG_REPORT_URL=.*/BUG_REPORT_URL="https:\/\/github.com\/Nathanaelrc\/HadassaOS\/issues"/' \
+    /etc/os-release
+
 glib-compile-schemas "$EXTENSION_DIR/schemas"
 
 mkdir -p /etc/dconf/profile /etc/dconf/db/local.d
@@ -93,6 +111,26 @@ cat >/etc/dconf/profile/user <<'EOF'
 user-db:user
 system-db:local
 EOF
+
+mkdir -p /etc/dconf/db/gdm.d
+cat >/etc/dconf/db/gdm.d/00-hadassaos <<'EOF'
+[org/gnome/login-screen]
+logo='/usr/share/pixmaps/hadassaos-logo.png'
+disable-user-list=false
+enable-fingerprint-authentication=true
+EOF
+
+cat >/etc/dconf/db/gdm.d/10-hadassaos-theme <<'EOF'
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/hadassaos/hadassaos-montana.png'
+picture-uri-dark='file:///usr/share/backgrounds/hadassaos/hadassaos-montana.png'
+picture-options='zoom'
+
+[org/gnome/desktop/interface]
+icon-theme='Papirus'
+EOF
+
+dconf update
 
 mkdir -p /etc/skel
 cat >/etc/skel/.pam_environment <<'EOF'
@@ -188,6 +226,26 @@ mkdir -p /etc/skel/.config
 cat >/etc/skel/.config/hadassaos-no-dock <<'EOF'
 # GNOME DING and Ubuntu Dock are intentionally disabled in HadassaOS.
 EOF
+
+# Boot identity and Plymouth logo.
+cat >/etc/default/grub.d/hadassaos.cfg <<'EOF'
+GRUB_DISTRIBUTOR="HadassaOS"
+GRUB_TIMEOUT_STYLE=menu
+GRUB_TIMEOUT=5
+EOF
+
+if [ -d /usr/share/plymouth/themes/bgrt ]; then
+    cp /usr/share/pixmaps/hadassaos-logo.png \
+        /usr/share/plymouth/themes/bgrt/hadassaos-logo.png
+    plymouth-set-default-theme bgrt
+elif [ -d /usr/share/plymouth/themes/spinner ]; then
+    plymouth-set-default-theme spinner
+fi
+update-initramfs -u
+update-grub
+
+gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
+
 systemctl enable gdm3
 systemctl set-default graphical.target
 
