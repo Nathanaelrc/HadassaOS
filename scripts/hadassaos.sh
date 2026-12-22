@@ -211,22 +211,54 @@ Plymouth.SetBootProgressFunction(
     }
 );
 EOF
-# Distribution identity shown in GNOME, package tools and system settings.
-cat >/etc/lsb-release <<'EOF'
+# Distribution identity shown in GNOME, GRUB, package tools and system
+# settings. Cubic rewrites os-release when it generates the ISO, so the same
+# helper also runs on every boot and inside the Calamares target.
+cat >/usr/local/sbin/hadassaos-branding <<'EOF'
+#!/bin/sh
+cat >/usr/lib/os-release <<'OSR'
+PRETTY_NAME="HadassaOS 26.04 LTS"
+NAME="HadassaOS"
+VERSION_ID="26.04"
+VERSION="26.04.1 LTS (Resolute Raccoon)"
+VERSION_CODENAME=resolute
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://github.com/Nathanaelrc/HadassaOS"
+DOCUMENTATION_URL="https://github.com/Nathanaelrc/HadassaOS"
+SUPPORT_URL="https://github.com/Nathanaelrc/HadassaOS"
+BUG_REPORT_URL="https://github.com/Nathanaelrc/HadassaOS/issues"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=resolute
+LOGO=hadassaos-logo
+OSR
+ln -sf ../usr/lib/os-release /etc/os-release
+cat >/etc/lsb-release <<'LSB'
 DISTRIB_ID=HadassaOS
 DISTRIB_RELEASE=26.04
-DISTRIB_CODENAME=hadassa
+DISTRIB_CODENAME=resolute
 DISTRIB_DESCRIPTION="HadassaOS 26.04 LTS"
+LSB
+printf 'HadassaOS 26.04 LTS \\n \\l\n\n' >/etc/issue
+printf 'HadassaOS 26.04 LTS\n' >/etc/issue.net
 EOF
+chmod 0755 /usr/local/sbin/hadassaos-branding
+cat >/etc/systemd/system/hadassaos-branding.service <<'EOF'
+[Unit]
+Description=Apply HadassaOS distribution identity
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target display-manager.service
 
-sed -i \
-    -e 's/^NAME=.*/NAME="HadassaOS"/' \
-    -e 's/^PRETTY_NAME=.*/PRETTY_NAME="HadassaOS 26.04 LTS"/' \
-    -e 's/^HOME_URL=.*/HOME_URL="https:\/\/github.com\/Nathanaelrc\/HadassaOS"/' \
-    -e 's/^DOCUMENTATION_URL=.*/DOCUMENTATION_URL="https:\/\/github.com\/Nathanaelrc\/HadassaOS"/' \
-    -e 's/^SUPPORT_URL=.*/SUPPORT_URL="https:\/\/github.com\/Nathanaelrc\/HadassaOS"/' \
-    -e 's/^BUG_REPORT_URL=.*/BUG_REPORT_URL="https:\/\/github.com\/Nathanaelrc\/HadassaOS\/issues"/' \
-    /etc/os-release
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hadassaos-branding
+
+[Install]
+WantedBy=sysinit.target
+EOF
+systemctl enable hadassaos-branding.service
+/usr/local/sbin/hadassaos-branding
 
 glib-compile-schemas "$EXTENSION_DIR/schemas"
 
@@ -594,7 +626,10 @@ cat >"$CALAMARES_DIR/modules/shellprocess_hadassaos_target.conf" <<'EOF'
 dontChroot: false
 timeout: 900
 script:
-    - "-rm -f /etc/skel/Desktop/HadassaOS-Instalar.desktop /usr/share/applications/hadassaos-installer.desktop /usr/local/bin/hadassaos-installer"
+    - "-rm -f /etc/skel/Desktop/HadassaOS-Instalar.desktop /usr/share/applications/hadassaos-installer.desktop /usr/local/bin/hadassaos-installer /etc/xdg/autostart/hadassaos-installer.desktop /etc/systemd/user/ubuntu-desktop-installer.service"
+    - "-systemctl disable hadassaos-live-setup.service"
+    - "-rm -f /etc/systemd/system/hadassaos-live-setup.service /usr/local/sbin/hadassaos-live-setup"
+    - "/usr/local/sbin/hadassaos-branding"
     - "-env DEBIAN_FRONTEND=noninteractive apt-get -y purge calamares calamares-data"
     - "-env DEBIAN_FRONTEND=noninteractive apt-get -y autoremove --purge"
     - "-rm -rf /etc/calamares"
@@ -640,6 +675,10 @@ EOF
 # absolute path; the live overlay can also hide this layer's ld.so.cache.
 cat >/usr/local/bin/hadassaos-installer <<'EOF'
 #!/bin/sh
+if [ "${1:-}" = "--live-autostart" ]; then
+    shift
+    grep -qw 'boot=casper' /proc/cmdline || exit 0
+fi
 if [ "$(id -u)" -ne 0 ]; then
     if [ -n "$WAYLAND_DISPLAY" ] && [ -n "$XDG_RUNTIME_DIR" ]; then
         case "$WAYLAND_DISPLAY" in
@@ -682,6 +721,42 @@ EOF
 mkdir -p /etc/skel/Desktop
 install -m755 /usr/share/applications/hadassaos-installer.desktop \
     /etc/skel/Desktop/HadassaOS-Instalar.desktop
+
+# Live session: open Calamares at login and retire Ubuntu's installer, which
+# ships in the stock live layer stacked above this system.
+mkdir -p /etc/xdg/autostart /etc/systemd/user
+cat >/etc/xdg/autostart/hadassaos-installer.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Instalar HadassaOS
+Exec=/usr/local/bin/hadassaos-installer --live-autostart
+Icon=hadassaos-logo
+NoDisplay=true
+X-GNOME-Autostart-Delay=2
+EOF
+ln -sf /dev/null /etc/systemd/user/ubuntu-desktop-installer.service
+cat >/usr/local/sbin/hadassaos-live-setup <<'EOF'
+#!/bin/sh
+rm -f /var/lib/snapd/desktop/applications/ubuntu-desktop-bootstrap_*.desktop
+systemctl --no-block stop snap.ubuntu-desktop-bootstrap.subiquity-server.service 2>/dev/null || true
+exit 0
+EOF
+chmod 0755 /usr/local/sbin/hadassaos-live-setup
+cat >/etc/systemd/system/hadassaos-live-setup.service <<'EOF'
+[Unit]
+Description=Prepare the HadassaOS live session
+ConditionKernelCommandLine=boot=casper
+After=local-fs.target snapd.seeded.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hadassaos-live-setup
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl enable hadassaos-live-setup.service
 
 dconf update
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
@@ -824,16 +899,32 @@ GRUB_TIMEOUT_STYLE=menu
 GRUB_TIMEOUT=5
 EOF
 
+# GRUB only drops the "GNU/Linux" suffix for names it knows.
+sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="HadassaOS"/' /etc/default/grub
+sed -i 's/^    Ubuntu|\*GNU\/Linux)$/    Ubuntu|HadassaOS|*GNU\/Linux)/' /etc/grub.d/10_linux
+
+# Boot splash: Ubuntu's bgrt two-step theme (firmware logo, spinner) with the
+# HadassaOS logo as fallback and the HadassaOS wordmark instead of Ubuntu's.
+# The live ISO initrd carries the same artwork.
+for plymouth_art in bgrt-fallback watermark; do
+    dpkg-divert --quiet --local --rename \
+        --divert "/usr/share/plymouth/themes/spinner/$plymouth_art.png.ubuntu" \
+        --add "/usr/share/plymouth/themes/spinner/$plymouth_art.png"
+done
+install -m644 "$HADASSA_DIR/assets/boot/plymouth-logo.png" \
+    /usr/share/plymouth/themes/spinner/bgrt-fallback.png
+install -m644 "$HADASSA_DIR/assets/boot/plymouth-watermark.png" \
+    /usr/share/plymouth/themes/spinner/watermark.png
 mkdir -p /etc/plymouth
 cat >/etc/plymouth/plymouthd.conf <<'EOF'
 [Daemon]
-Theme=hadassaos
+Theme=bgrt
 ShowDelay=0
 EOF
 mkdir -p /usr/share/plymouth
 cat >/usr/share/plymouth/plymouthd.defaults <<'EOF'
 [Daemon]
-Theme=hadassaos
+Theme=bgrt
 EOF
 update-initramfs -u
 # GRUB is regenerated by the installer on the physical target. Updating it
