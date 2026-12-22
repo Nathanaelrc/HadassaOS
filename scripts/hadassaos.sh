@@ -169,6 +169,18 @@ install -Dm644 "$HADASSA_DIR/assets/wallpapers/"*.png \
     /usr/share/backgrounds/hadassaos/
 cp -a "$HADASSA_DIR/assets/wallpapers/." \
     /etc/skel/Pictures/Wallpapers/
+mkdir -p /usr/share/gnome-background-properties
+{
+    echo '<?xml version="1.0"?>'
+    echo '<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">'
+    echo '<wallpapers>'
+    for wp in /usr/share/backgrounds/hadassaos/*.png; do
+        name="$(basename "$wp" .png)"
+        printf '  <wallpaper deleted="false"><name>HadassaOS %s</name><filename>%s</filename><options>zoom</options></wallpaper>\n' \
+            "${name#hadassaos-}" "$wp"
+    done
+    echo '</wallpapers>'
+} >/usr/share/gnome-background-properties/hadassaos.xml
 install -Dm644 "$HADASSA_DIR/assets/boot/hadassaos-boot.png" \
     /usr/share/plymouth/themes/hadassaos/hadassaos-boot.png
 cat >/usr/share/plymouth/themes/hadassaos/hadassaos.plymouth <<'EOF'

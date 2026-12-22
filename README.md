@@ -10,7 +10,7 @@ HadassaOS is an Ubuntu 26.04 GNOME distribution with:
 - Papirus icons;
 - NVIDIA drivers optional;
 - Snap optional and not preinstalled;
-- five custom wallpapers and a HadassaOS logo.
+- eight custom wallpapers (listed in Settings → Background) and the HadassaOS "montaña" logo; alternative logo styles live in `assets/logos/`.
 
 ## Build
 
