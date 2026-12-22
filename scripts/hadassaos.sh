@@ -71,13 +71,25 @@ aptq install \
     hunspell-es aspell-es hyphen-es mythes-es \
     curl git ca-certificates \
     flatpak gnome-software gnome-software-plugin-flatpak \
-    ubiquity ubiquity-casper ubiquity-frontend-gtk \
+    calamares qml6-module-qtquick qt6-wayland \
     cups cups-browsed cups-filters cups-client system-config-printer \
     printer-driver-all printer-driver-cups-pdf \
     hplip hplip-gui hpijs-ppds \
     sane-airscan ipp-usb \
 
 add-apt-repository -y universe
+
+# HadassaOS installs with Calamares. Remove Ubiquity left by older builds of
+# the same Cubic project.
+mapfile -t ubiquity_packages < <(
+    dpkg-query -W -f='${Package} ${db:Status-Status}\n' 'ubiquity*' 2>/dev/null |
+        awk '$2 == "installed" { print $1 }'
+)
+if [ "${#ubiquity_packages[@]}" -gt 0 ]; then
+    aptq purge "${ubiquity_packages[@]}"
+fi
+rm -rf /etc/ubiquity /usr/share/ubiquity
+rm -f /etc/skel/Desktop/ubiquity.desktop
 
 # Brave is the default browser; its repository supplies future APT updates.
 install -d -m0755 /usr/share/keyrings
@@ -204,16 +216,6 @@ sed -i \
     -e 's/^BUG_REPORT_URL=.*/BUG_REPORT_URL="https:\/\/github.com\/Nathanaelrc\/HadassaOS\/issues"/' \
     /etc/os-release
 
-# Brand Ubiquity itself so the installer does not show Ubuntu text or logos.
-find /usr/share/ubiquity -type f \( -name '*.ui' -o -name '*.py' -o -name '*.glade' \) \
-    -exec sed -i \
-        -e 's/Ubuntu Server/HadassaOS/g' \
-        -e 's/Ubuntu/HadassaOS/g' \
-        -e 's/ubuntu/hadassaos/g' \
-        '{}' + 2>/dev/null || true
-sed -i 's/hostname = .ubuntu./hostname = "hadassaos"/' \
-    /usr/share/ubiquity/plugininstall.py 2>/dev/null || true
-
 glib-compile-schemas "$EXTENSION_DIR/schemas"
 
 mkdir -p /etc/dconf/profile /etc/dconf/db/local.d
@@ -226,6 +228,7 @@ EOF
 cat >/etc/dconf/profile/gdm <<'EOF'
 user-db:user
 system-db:gdm
+file-db:/var/lib/gdm3/greeter-dconf-defaults
 EOF
 
 mkdir -p /etc/dconf/db/gdm.d
@@ -249,37 +252,424 @@ document-font-name='Clear Sans 10'
 monospace-font-name='Clear Sans 10'
 EOF
 
-mkdir -p /etc/ubiquity
-cat >/etc/ubiquity/hadassaos.conf <<'EOF'
-[ubiquity]
-base=HadassaOS
-distribution=HadassaOS
-locale=es_ES.UTF-8
-timezone=America/La_Paz
-EOF
-
-mkdir -p /etc/skel/Desktop
-install -Dm755 /usr/share/applications/ubiquity.desktop \
-    /etc/skel/Desktop/ubiquity.desktop 2>/dev/null || true
-
 mkdir -p /usr/share/pixmaps /usr/share/icons/hicolor/256x256/apps
 install -Dm644 "$HADASSA_DIR/assets/hadassaos-logo.png" \
     /usr/share/pixmaps/hadassaos-logo.png
-install -Dm755 /usr/share/applications/ubiquity.desktop \
-    /etc/skel/Desktop/HadassaOS-Instalar.desktop 2>/dev/null || true
-sed -i \
-    -e 's/^Name=.*/Name=Instalar HadassaOS/' \
-    -e 's/^Comment=.*/Comment=Instalar HadassaOS en este equipo/' \
-    -e 's/^Icon=.*/Icon=hadassaos-logo/' \
-    /etc/skel/Desktop/HadassaOS-Instalar.desktop 2>/dev/null || true
 
-for ubiquity_logo in \
-    /usr/share/ubiquity/pixmaps/ubuntu_installed.png \
-    /usr/share/ubiquity/pixmaps/panel.png; do
-    if [ -f "$ubiquity_logo" ]; then
-        install -Dm644 "$HADASSA_DIR/assets/hadassaos-logo.png" "$ubiquity_logo"
+# Calamares installer. The live medium is a stacked casper image whose
+# minimal.squashfs is the complete HadassaOS system, so only that layer is
+# copied to the target disk.
+CALAMARES_DIR=/etc/calamares
+CALAMARES_BRANDING="$CALAMARES_DIR/branding/hadassaos"
+rm -rf "$CALAMARES_DIR"
+install -d "$CALAMARES_DIR/modules" "$CALAMARES_BRANDING"
+install -m644 "$HADASSA_DIR/assets/hadassaos-logo.png" "$CALAMARES_BRANDING/logo.png"
+install -m644 "$HADASSA_DIR/assets/hadassaos-wordmark.png" "$CALAMARES_BRANDING/welcome.png"
+install -m644 "$HADASSA_DIR/assets/wallpapers/hadassaos-montana.png" "$CALAMARES_BRANDING/slide.png"
+
+cat >"$CALAMARES_DIR/settings.conf" <<'EOF'
+---
+modules-search: [ local ]
+
+instances:
+- id: hadassaos_target
+  module: shellprocess
+  config: shellprocess_hadassaos_target.conf
+
+sequence:
+- show:
+  - welcome
+  - locale
+  - keyboard
+  - partition
+  - users
+  - summary
+- exec:
+  - partition
+  - mount
+  - unpackfs
+  - machineid
+  - fstab
+  - locale
+  - keyboard
+  - localecfg
+  - luksbootkeyfile
+  - shellprocess@hadassaos_target
+  - users
+  - networkcfg
+  - hwclock
+  - dracutlukscfg
+  - dracut
+  - grubcfg
+  - bootloader
+  - umount
+- show:
+  - finished
+
+branding: hadassaos
+prompt-install: true
+dont-chroot: false
+oem-setup: false
+disable-cancel: false
+disable-cancel-during-exec: true
+hide-back-and-next-during-exec: true
+quit-at-end: false
+EOF
+
+cat >"$CALAMARES_BRANDING/branding.desc" <<'EOF'
+---
+componentName: hadassaos
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 960px,640px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+
+strings:
+    productName: HadassaOS
+    shortProductName: HadassaOS
+    version: 26.04 LTS
+    shortVersion: "26.04"
+    versionedName: HadassaOS 26.04 LTS
+    shortVersionedName: HadassaOS 26.04
+    bootloaderEntryName: HadassaOS
+    productUrl: https://github.com/Nathanaelrc/HadassaOS
+    supportUrl: https://github.com/Nathanaelrc/HadassaOS/issues
+    knownIssuesUrl: https://github.com/Nathanaelrc/HadassaOS/issues
+    releaseNotesUrl: https://github.com/Nathanaelrc/HadassaOS
+
+images:
+    productLogo: "logo.png"
+    productIcon: "logo.png"
+    productWelcome: "welcome.png"
+
+style:
+    SidebarBackground: "#0F1B33"
+    SidebarText: "#FFFFFF"
+    SidebarTextCurrent: "#FFFFFF"
+    SidebarBackgroundCurrent: "#0155FB"
+
+slideshow: "show.qml"
+slideshowAPI: 2
+EOF
+
+cat >"$CALAMARES_BRANDING/show.qml" <<'EOF'
+import QtQuick 2.0
+import calamares.slideshow 1.0
+
+Presentation {
+    id: presentation
+
+    Timer {
+        interval: 8000
+        running: presentation.activatedInCalamares
+        repeat: true
+        onTriggered: presentation.goToNextSlide()
+    }
+
+    Slide {
+        Image {
+            anchors.fill: parent
+            source: "slide.png"
+            fillMode: Image.PreserveAspectCrop
+        }
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 90
+            color: "#B30F1B33"
+            Text {
+                anchors.centerIn: parent
+                width: parent.width - 40
+                color: "white"
+                font.pixelSize: 20
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+                text: "Bienvenido a HadassaOS. Estamos instalando tu sistema."
+            }
+        }
+    }
+
+    Slide {
+        Image {
+            anchors.fill: parent
+            source: "slide.png"
+            fillMode: Image.PreserveAspectCrop
+        }
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 90
+            color: "#B30F1B33"
+            Text {
+                anchors.centerIn: parent
+                width: parent.width - 40
+                color: "white"
+                font.pixelSize: 20
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+                text: "Brave, LibreOffice, Flathub e impresoras listos desde el primer inicio."
+            }
+        }
+    }
+
+    function onActivate() { presentation.currentSlide = 0; }
+    function onLeave() { }
+}
+EOF
+
+cat >"$CALAMARES_DIR/modules/welcome.conf" <<'EOF'
+---
+showSupportUrl: true
+showKnownIssuesUrl: true
+showReleaseNotesUrl: false
+requirements:
+    requiredStorage: 20
+    requiredRam: 2.0
+    internetCheckUrl: [ https://ubuntu.com, http://example.com ]
+    check:
+        - storage
+        - ram
+        - power
+        - internet
+        - root
+    required:
+        - storage
+        - ram
+        - root
+geoip:
+    style: "none"
+EOF
+
+cat >"$CALAMARES_DIR/modules/locale.conf" <<'EOF'
+---
+region: "America"
+zone: "La_Paz"
+localeGenPath: "/etc/locale.gen"
+geoip:
+    style: "xml"
+    url: "https://geoip.ubuntu.com/lookup"
+    selector: "TimeZone"
+EOF
+
+cat >"$CALAMARES_DIR/modules/keyboard.conf" <<'EOF'
+---
+xOrgConfFileName: "/etc/X11/xorg.conf.d/00-keyboard.conf"
+convertedKeymapPath: "/lib/kbd/keymaps/xkb"
+writeEtcDefaultKeyboard: true
+EOF
+
+cat >"$CALAMARES_DIR/modules/partition.conf" <<'EOF'
+---
+efiSystemPartition: "/boot/efi"
+efi:
+    recommendedSize: 512MiB
+    minimumSize: 300MiB
+    label: "EFI"
+userSwapChoices:
+    - none
+    - file
+initialSwapChoice: file
+drawNestedPartitions: true
+alwaysShowPartitionLabels: true
+defaultFileSystemType: "ext4"
+availableFileSystemTypes: ["ext4", "btrfs", "xfs"]
+enableLuksAutomatedPartitioning: true
+luksGeneration: luks1
+showNotEncryptedBootMessage: false
+partitionLayout:
+    - name: "hadassaos"
+      filesystem: unknown
+      mountPoint: "/"
+      size: 100%
+EOF
+
+cat >"$CALAMARES_DIR/modules/unpackfs.conf" <<'EOF'
+---
+unpack:
+    - source: "/cdrom/casper/minimal.squashfs"
+      sourcefs: "squashfs"
+      destination: ""
+EOF
+
+cat >"$CALAMARES_DIR/modules/mount.conf" <<'EOF'
+---
+extraMounts:
+    - device: proc
+      fs: proc
+      mountPoint: /proc
+    - device: sys
+      fs: sysfs
+      mountPoint: /sys
+    - device: /dev
+      mountPoint: /dev
+      options: [ bind ]
+    - device: tmpfs
+      fs: tmpfs
+      mountPoint: /run
+    - device: /run/udev
+      mountPoint: /run/udev
+      options: [ bind ]
+    - device: efivarfs
+      fs: efivarfs
+      mountPoint: /sys/firmware/efi/efivars
+      efi: true
+mountOptions:
+    - filesystem: default
+      options: [ defaults ]
+    - filesystem: efi
+      options: [ defaults, umask=0077 ]
+    - filesystem: btrfs
+      options: [ defaults, noatime ]
+      ssdOptions: [ discard=async ]
+    - filesystem: ext4
+      options: [ defaults ]
+EOF
+
+cat >"$CALAMARES_DIR/modules/fstab.conf" <<'EOF'
+---
+crypttabOptions: luks,keyscript=/bin/cat
+EOF
+
+cat >"$CALAMARES_DIR/modules/machineid.conf" <<'EOF'
+---
+systemd: true
+systemd-style: uuid
+dbus: true
+dbus-symlink: true
+EOF
+
+cat >"$CALAMARES_DIR/modules/users.conf" <<'EOF'
+---
+defaultGroups:
+    - adm
+    - cdrom
+    - dip
+    - lpadmin
+    - plugdev
+    - name: sambashare
+      must_exist: false
+      system: true
+    - sudo
+sudoersGroup: sudo
+sudoersConfigureWithGroup: false
+setRootPassword: false
+doReusePassword: false
+doAutologin: false
+passwordRequirements:
+    minLength: 4
+    maxLength: -1
+allowWeakPasswords: true
+allowWeakPasswordsDefault: false
+user:
+    shell: /bin/bash
+    forbidden_names: [ root, hadassa ]
+hostname:
+    location: EtcFile
+    writeHostsFile: true
+    template: "${first}-hadassaos"
+    forbidden_names: [ localhost ]
+EOF
+
+# Remove the live installer from the copied system before user homes are
+# created from /etc/skel.
+cat >"$CALAMARES_DIR/modules/shellprocess_hadassaos_target.conf" <<'EOF'
+---
+dontChroot: false
+timeout: 900
+script:
+    - "-rm -f /etc/skel/Desktop/HadassaOS-Instalar.desktop /usr/share/applications/hadassaos-installer.desktop /usr/local/bin/hadassaos-installer"
+    - "-env DEBIAN_FRONTEND=noninteractive apt-get -y purge calamares calamares-data"
+    - "-env DEBIAN_FRONTEND=noninteractive apt-get -y autoremove --purge"
+    - "-rm -rf /etc/calamares"
+EOF
+
+cat >"$CALAMARES_DIR/modules/dracut.conf" <<'EOF'
+---
+options: [ "-f", "--regenerate-all" ]
+EOF
+
+cat >"$CALAMARES_DIR/modules/grubcfg.conf" <<'EOF'
+---
+overwrite: false
+keep_distributor: false
+defaults:
+    GRUB_TIMEOUT: 5
+    GRUB_TIMEOUT_STYLE: "menu"
+    GRUB_ENABLE_CRYPTODISK: true
+EOF
+
+# Ubuntu's signed shim and GRUB look for their configuration in EFI/ubuntu.
+cat >"$CALAMARES_DIR/modules/bootloader.conf" <<'EOF'
+---
+efiBootLoader: "grub"
+kernelSearchPath: "/usr/lib/modules"
+kernelPattern: "^vmlinuz.*"
+grubInstall: "grub-install"
+grubMkconfig: "grub-mkconfig"
+grubCfg: "/boot/grub/grub.cfg"
+grubProbe: "grub-probe"
+efiBootMgr: "efibootmgr"
+efiBootloaderId: "ubuntu"
+installEFIFallback: true
+EOF
+
+cat >"$CALAMARES_DIR/modules/finished.conf" <<'EOF'
+---
+restartNowMode: user-checked
+restartNowCommand: "systemctl -i reboot"
+EOF
+
+# Calamares needs root. GNOME runs on Wayland, so pass the session socket by
+# absolute path; the live overlay can also hide this layer's ld.so.cache.
+cat >/usr/local/bin/hadassaos-installer <<'EOF'
+#!/bin/sh
+if [ "$(id -u)" -ne 0 ]; then
+    if [ -n "$WAYLAND_DISPLAY" ] && [ -n "$XDG_RUNTIME_DIR" ]; then
+        case "$WAYLAND_DISPLAY" in
+            /*) ;;
+            *) WAYLAND_DISPLAY="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ;;
+        esac
     fi
-done
+    exec sudo -n env \
+        WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+        DISPLAY="$DISPLAY" \
+        XAUTHORITY="$XAUTHORITY" \
+        LANG="${LANG:-es_ES.UTF-8}" \
+        LANGUAGE="${LANGUAGE:-es_ES:es}" \
+        "$0" "$@"
+fi
+ldconfig
+if [ -n "$WAYLAND_DISPLAY" ]; then
+    export QT_QPA_PLATFORM='wayland;xcb'
+fi
+export XDG_RUNTIME_DIR=/run/user/0
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 0700 "$XDG_RUNTIME_DIR"
+exec calamares -D6 "$@"
+EOF
+chmod 0755 /usr/local/bin/hadassaos-installer
+
+cat >/usr/share/applications/hadassaos-installer.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Instalar HadassaOS
+Comment=Instalar HadassaOS en este equipo
+Exec=/usr/local/bin/hadassaos-installer
+Icon=hadassaos-logo
+Terminal=false
+StartupNotify=true
+Categories=System;
+Keywords=installer;instalar;calamares;
+EOF
+
+mkdir -p /etc/skel/Desktop
+install -m755 /usr/share/applications/hadassaos-installer.desktop \
+    /etc/skel/Desktop/HadassaOS-Instalar.desktop
 
 dconf update
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
